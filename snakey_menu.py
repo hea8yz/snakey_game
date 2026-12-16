@@ -5,13 +5,8 @@ import tkinter as tk
 from snakey_assets import sfx
 from snakey_content import (
 
-
-    ACCENT,
-    ACCENT_BRIGHT,
-    ACCENT_DARK,
     ACCESSORIES,
     BG,
-    BORDER,
     CHANGELOG,
     DIFFICULTIES,
     DIM,
@@ -24,27 +19,23 @@ from snakey_content import (
     VERSION,
 )
 from snakey_save import exp_for_level, level_from_exp
-from snakey_utils import blend, gradient_bands, round_rect
+from snakey_utils import blend, gradient_bands, round_rect, ui_palette
 from snakey_widgets import (GradientBG, RoundButton, Screen,
                             gradient_round_btn, repaint_gradient)
 
-# 1.1: градиентные пары цветов кнопок меню — все оттенки согласованы
-# (зелёный игровой, синий, фиолетовый, золотой, бирюзовый, графит)
-MENU_BTN_COLORS = {
-    "play": ("#3fb950", "#1f7a33", "#eafff0"),
-    "mini": ("#3b82f6", "#1d4ed8", "#eaf2ff"),
-    "ach": ("#8957e5", "#5b2fb8", "#f4efff"),
-    "shop": ("#e0a437", "#a8761c", "#241a05"),
-    "set": ("#2dd4bf", "#0f766e", "#032b27"),
-    "log": ("#2a3340", "#1a222c", "#aab4c0"),
-}
+# 1.1.1: единая гамма кнопок меню — все основные кнопки красятся из палитры
+# выбранного фона (ui_palette), update log остаётся нейтральным
+_NEUTRAL_BTN = ("#2a3340", "#1a222c", "#aab4c0")
 
 
 class MenuScreen(Screen):
     def __init__(self, master, app):
         super().__init__(master, app)
-        # 1.1: фон меню заметно ярче — сочный зелёно-синий градиент
-        self.bg = GradientBG(self, "#1b3a26", "#122c44", accent=ACCENT_BRIGHT)
+        self.pal = ui_palette(app.save)
+        self._pal_theme = app.save.get("theme")
+        # 1.1.1: фон меню — палитра выбранного фона (как на экранчике в настройках)
+        self.bg = GradientBG(self, self.pal["bg1"], self.pal["bg2"],
+                             accent=self.pal["accent_bright"])
         self.bg.pack(fill="both", expand=True)
         self.bg.bind("<Configure>", lambda e: self._layout())
         self.anim_t = 0.0
@@ -105,10 +96,16 @@ class MenuScreen(Screen):
         return w, h
 
     def _btn(self, key, cx, cy, bw, bh, text, cmd, colors=None, fsize=12):
-        """Градиентная canvas-кнопка с hover-анимацией (1.1)."""
+        """Градиентная canvas-кнопка с hover-анимацией (1.1).
+        1.1.1: все основные кнопки — единая градиентная пара из палитры
+        выбранного фона; update log — нейтральная."""
         tag = f"btn_{key}"
         if colors is None:
-            colors = MENU_BTN_COLORS.get(key, ("#2a3340", "#1a222c", TEXT))
+            if key == "log":
+                colors = _NEUTRAL_BTN
+            else:
+                pal = self.pal
+                colors = (pal["btn1"], pal["btn2"], pal["btn_fg"])
         c1, c2, fg = colors
         x1, y1 = cx - bw / 2.0, cy - bh / 2.0
         x2, y2 = cx + bw / 2.0, cy + bh / 2.0
@@ -117,8 +114,8 @@ class MenuScreen(Screen):
                    stipple="gray25", outline="", tags=("menu", tag))
         ids = gradient_round_btn(self.bg, x1, y1, x2, y2, r, c1, c2,
                                  tags=("menu", tag))
-        round_rect(self.bg, x1 + 4, y1 + 3, x2 - 4, y1 + bh * 0.40,
-                   max(4, r - 6), fill="#ffffff", stipple="gray50",
+        round_rect(self.bg, x1 + 4, y1 + 3, x2 - 4, y1 + bh * 0.30,
+                   max(4, r - 6), fill="#ffffff", stipple="gray12",
                    outline="", tags=("menu", tag))
         self.bg.create_text(cx, cy + 1, text=text,
                             font=(self.app.font_ui, fsize, "bold"), fill=fg,
@@ -188,7 +185,8 @@ class MenuScreen(Screen):
         self._level_shimmer = None
         self._badge_ring = None
         self._sparkles = []
-        round_rect(self.bg, 10, 6, 74, 30, 12, fill=PANEL, outline=BORDER,
+        round_rect(self.bg, 10, 6, 74, 30, 12, fill=self.pal["panel"],
+                   outline=self.pal["border"],
                    tags="menu")
         self.bg.create_text(42, 18, text=f"v{VERSION}",
                             font=(self.app.font_ui, 9, "bold"), fill=GOLD,
@@ -225,6 +223,13 @@ class MenuScreen(Screen):
         self.app.show("GameScreen")
 
     def on_show(self):
+        # 1.1.1: палитра меню всегда следует за выбранным фоном
+        self.pal = ui_palette(self.app.save)
+        theme = self.app.save.get("theme")
+        if self._pal_theme != theme:
+            self._pal_theme = theme
+            self.bg.set_colors(self.pal["bg1"], self.pal["bg2"],
+                               accent=self.pal["accent_bright"])
         try:
             self._layout()
         except tk.TclError:
@@ -258,9 +263,10 @@ class MenuScreen(Screen):
             x = w / 2 - 110 + i * 44
             y = cy + math.sin(t * 0.08 + i * 0.6) * 3
             sh = self.bg.create_text(x + 3, y + 3, text=ch, font=font,
-                                     fill="#0e4415", tags=("menu", "title"))
+                                     fill=blend(self.pal["accent_dark"], "#000000", 0.35),
+                                     tags=("menu", "title"))
             main = self.bg.create_text(x, y, text=ch, font=font,
-                                       fill=ACCENT, tags=("menu", "title"))
+                                       fill=self.pal["accent"], tags=("menu", "title"))
             self._title_letters.append((sh, main, i))
         self.bg.create_text(w / 2, cy + 44,
                             text="собирай еду — стань самой длинной змейкой",
@@ -273,7 +279,7 @@ class MenuScreen(Screen):
             y = cy + 76 + math.sin(t * 0.15 + i * 0.5) * 4
             if i == 14:
                 head = self.bg.create_oval(x - 9, y - 9, x + 9, y + 9,
-                                           fill=ACCENT_BRIGHT, outline="",
+                                           fill=self.pal["accent_bright"], outline="",
                                            tags=("menu", "title"))
                 self._title_snake.append((head, i, 9))
                 for ex in (x + 3, x + 7):
@@ -283,7 +289,7 @@ class MenuScreen(Screen):
                     self._title_eyes.append((eye, ex - x, -3.0))
             else:
                 body = self.bg.create_oval(x - 7, y - 7, x + 7, y + 7,
-                                           fill=blend(ACCENT, BG, 0.04 * i),
+                                           fill=blend(self.pal["accent"], self.pal["bg1"], 0.04 * i),
                                            outline="", tags=("menu", "title"))
                 self._title_snake.append((body, i, 7))
 
@@ -301,7 +307,8 @@ class MenuScreen(Screen):
             gq = round(glow, 2)
             if gq != self._title_glow.get(i):
                 self._title_glow[i] = gq
-                self.bg.itemconfig(main, fill=blend(ACCENT, ACCENT_BRIGHT, gq))
+                self.bg.itemconfig(main, fill=blend(self.pal["accent"],
+                                                    self.pal["accent_bright"], gq))
         for iid, i, r in self._title_snake:
             x = w / 2 - 132 + i * 18
             y = cy + 76 + math.sin(t * 0.15 + i * 0.5) * 4
@@ -330,11 +337,12 @@ class MenuScreen(Screen):
         round_rect(self.bg, bx0 + 2, by + 5, bx1 + 2, by1 + 5, 20,
                    fill="#000000", stipple="gray25", outline="",
                    tags=("menu", "level"))
-        gradient_round_btn(self.bg, bx0, by, bx1, by1, 20, PANEL,
-                           blend(PANEL, ACCENT_DARK, 0.35), steps=12,
+        gradient_round_btn(self.bg, bx0, by, bx1, by1, 20, self.pal["panel"],
+                           blend(self.pal["panel"], self.pal["accent_dark"], 0.35),
+                           steps=12,
                            tags=("menu", "level"))
         round_rect(self.bg, bx0 + 3, by + 2, bx1 - 3, by + 30, 16,
-                   fill="#ffffff", stipple="gray75", outline="",
+                   fill="#ffffff", stipple="gray25", outline="",
                    tags=("menu", "level"))
         # бейдж уровня: кольцо + градиент, кольцо пульсирует (анимация)
         br = 22
@@ -342,9 +350,9 @@ class MenuScreen(Screen):
         self._badge_c = (bcx, bcy)
         self._badge_ring = self.bg.create_oval(
             bcx - br - 4, bcy - br - 4, bcx + br + 4, bcy + br + 4,
-            outline=ACCENT, width=2, tags=("menu", "level"))
+            outline=self.pal["accent"], width=2, tags=("menu", "level"))
         gradient_round_btn(self.bg, bcx - br, bcy - br, bcx + br, bcy + br,
-                           br, ACCENT, ACCENT_DARK, steps=8,
+                           br, self.pal["accent"], self.pal["accent_dark"], steps=8,
                            tags=("menu", "level"))
         self.bg.create_text(bcx, bcy + 1, text=str(level),
                             font=(self.app.font_title, 17, "bold"),
@@ -364,7 +372,7 @@ class MenuScreen(Screen):
             width = self._level_fill_w
             seg_w = width / 6
             for k in range(6):
-                col = blend(GOLD, ACCENT_BRIGHT, k / 5)
+                col = blend(GOLD, self.pal["accent_bright"], k / 5)
                 round_rect(self.bg, px0 + k * seg_w, py0,
                            px0 + (k + 1) * seg_w, py1, 5, fill=col,
                            outline="", tags=("menu", "level"))
@@ -385,7 +393,7 @@ class MenuScreen(Screen):
                 sy = (by + by1) / 2 + math.sin(a) * 62
                 iid = self.bg.create_oval(
                     sx - 2, sy - 2, sx + 2, sy + 2,
-                    fill=blend(ACCENT_BRIGHT, "#ffffff", 0.3), outline="",
+                    fill=blend(self.pal["accent_bright"], "#ffffff", 0.3), outline="",
                     tags=("menu", "level"))
                 self._sparkles.append((iid, sx, sy, k))
 
@@ -418,25 +426,26 @@ class MenuScreen(Screen):
         cx, cyc = 190, 106
         for k in range(16):
             a = math.radians(k * 22.5)
-            col = GOLD if k % 2 else ACCENT
+            col = GOLD if k % 2 else self.pal["accent"]
             cv.create_line(cx + math.cos(a) * 70, cyc + math.sin(a) * 70,
                            cx + math.cos(a) * 98, cyc + math.sin(a) * 98,
                            fill=col, width=2)
         cv.create_oval(120, 36, 260, 176, outline=blend(GOLD, BG, 0.4),
                        width=2)
-        cv.create_oval(126, 42, 254, 170, fill=ACCENT_DARK, outline=ACCENT,
+        cv.create_oval(126, 42, 254, 170, fill=self.pal["accent_dark"],
+                       outline=self.pal["accent"],
                        width=3)
         cv.create_oval(138, 54, 242, 158,
-                       fill=blend(ACCENT_DARK, "#000000", 0.3), outline="")
+                       fill=blend(self.pal["accent_dark"], "#000000", 0.3), outline="")
         cv.create_text(cx, cyc - 2, text=str(pending),
                        font=(self.app.font_title, 44, "bold"),
-                       fill=ACCENT_BRIGHT)
+                       fill=self.pal["accent_bright"])
         cv.create_text(cx, 192, text="УРОВЕНЬ ПОВЫШЕН!",
                        font=(self.app.font_title, 16, "bold"), fill=GOLD)
         tk.Label(win, text=f"Теперь у тебя {self.app.save.get('exp', 0)} EXP",
                  bg=BG, fg=TEXT, font=(self.app.font_ui, 11, "bold")).pack()
         if unlocked:
-            tk.Label(win, text="НОВОЕ ДОСТУПНО:", bg=BG, fg=ACCENT,
+            tk.Label(win, text="НОВОЕ ДОСТУПНО:", bg=BG, fg=self.pal["accent"],
                      font=(self.app.font_ui, 10, "bold")).pack(pady=(8, 0))
             for line in unlocked[:6]:
                 tk.Label(win, text=f"★  {line}", bg=PANEL, fg=TEXT,
@@ -444,7 +453,7 @@ class MenuScreen(Screen):
                              pady=1, ipadx=10, ipady=2)
         RoundButton(win, "Круто!",
                     lambda: (win.destroy(), self.refocus()), width=150, height=40,
-                    bg=ACCENT, fg="#06220c", app_bg=BG,
+                    bg=self.pal["accent"], fg="#06220c", app_bg=BG,
                     font=(self.app.font_ui, 12, "bold")).pack(pady=14)
         self._center_window(win)
         # окно успешно построено — только теперь сбрасываем pending
@@ -606,11 +615,11 @@ class MenuScreen(Screen):
             a = math.radians(k * 22.5)
             cv.create_line(cx + math.cos(a) * 42, cyc + math.sin(a) * 42,
                            cx + math.cos(a) * 60, cyc + math.sin(a) * 60,
-                           fill=blend(ACCENT, wbg, 0.4), width=2)
+                           fill=blend(self.pal["accent"], wbg, 0.4), width=2)
         cv.create_text(cx + 2, cyc + 1, text="UPDATE LOG",
                        font=(self.app.font_title, 20, "bold"), fill="#0a2d12")
         cv.create_text(cx, cyc, text="UPDATE LOG",
-                       font=(self.app.font_title, 20, "bold"), fill=ACCENT_BRIGHT)
+                       font=(self.app.font_title, 20, "bold"), fill=self.pal["accent_bright"])
         cv.create_text(cx, cyc + 26, text="история изменений SNAKEY",
                        font=(self.app.font_ui, 9), fill=DIM)
         body = tk.Frame(win, bg=wbg)
@@ -632,16 +641,16 @@ class MenuScreen(Screen):
                              highlightthickness=0)
             pill.pack(pady=(10, 0))
             round_rect(pill, 1, 1, 538, 29, 14, fill="#12251a",
-                       outline=blend(ACCENT, wbg, 0.45))
+                       outline=blend(self.pal["accent"], wbg, 0.45))
             pill.create_text(18, 15, text=f"v{ver}", anchor="w",
                              font=(self.app.font_ui, 11, "bold"),
-                             fill=ACCENT_BRIGHT)
+                             fill=self.pal["accent_bright"])
             pill.create_text(522, 15, text=f"{len(items)} обновлений", anchor="e",
                              font=(self.app.font_ui, 8), fill=DIM)
             for line in items:
                 row = tk.Frame(inner, bg=wbg)
                 row.pack(fill="x", padx=30, pady=1)
-                tk.Label(row, text="＋", bg=wbg, fg=ACCENT,
+                tk.Label(row, text="＋", bg=wbg, fg=self.pal["accent"],
                          font=(self.app.font_ui, 10, "bold")).pack(
                              side="left", padx=(2, 7))
                 tk.Label(row, text=line, bg=wbg, fg=TEXT, wraplength=450,

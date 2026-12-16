@@ -5,12 +5,8 @@ import tkinter as tk
 from snakey_assets import sfx
 from snakey_content import (
 
-    ACCENT,
-    ACCENT_BRIGHT,
-    ACCENT_DARK,
     ACCESSORIES,
     BG,
-    BORDER,
     COLORS,
     DIM,
     FOOD_ITEMS,
@@ -24,7 +20,7 @@ from snakey_content import (
 )
 from snakey_drawing import draw_acc, draw_food
 from snakey_save import check_achievements, level_from_exp
-from snakey_utils import blend, hsv_hex, info_text, round_rect
+from snakey_utils import blend, hsv_hex, info_text, round_rect, ui_palette
 from snakey_widgets import (GradientBG, GradientButton, Screen,
                             gradient_round_btn, refocus_app)
 
@@ -41,8 +37,6 @@ def close_all_tips():
     _OPEN_TIPS.clear()
 
 
-_BTN_GREEN = ("#2ea043", "#155d24")
-_BTN_GREEN_FG = "#eafff0"
 _COLS = 3          # крупных карточек в ряд
 _MINI_COLS = 6     # мини-карточек в ряд на вкладке «Показать все»
 
@@ -143,12 +137,13 @@ class ShopCard(tk.Canvas):
         self._paint_key = key
         c = self
         c.delete("all")
+        pal = ui_palette(self.app.save)
         iid = self.item["id"]
         if self.mini:
             w, h = 118, 96
             round_rect(c, 1, 1, w - 1, h - 1, 12,
-                       fill=blend(PANEL, "#000000", 0.12),
-                       outline=ACCENT if selected else BORDER)
+                       fill=blend(pal["panel"], "#000000", 0.12),
+                       outline=pal["accent"] if selected else pal["border"])
             self._swatch(c, (44, 10, 74, 40), iid)
             self._btn(c, 10, 62, 108, 88, owned, selected, locked, level,
                       small=True)
@@ -157,14 +152,14 @@ class ShopCard(tk.Canvas):
             return
         # --- большая карточка 210x196 ---
         # скруглённый градиентный квадратик
-        gradient_round_btn(c, 2, 2, 207, 186, 16, PANEL,
-                           blend(PANEL, "#000000", 0.28), steps=10)
+        gradient_round_btn(c, 2, 2, 207, 186, 16, pal["panel"],
+                           blend(pal["panel"], "#000000", 0.28), steps=10)
         if selected:
             round_rect(c, 2, 2, 207, 186, 16, fill="",
-                       outline=ACCENT_BRIGHT, width=2)
+                       outline=pal["accent_bright"], width=2)
         # мягкая подсветка за товаром — товар выглядит крупнее
-        c.create_oval(63, 22, 147, 106, fill=blend(PANEL, "#ffffff", 0.07),
-                      outline=blend(PANEL, "#ffffff", 0.14))
+        c.create_oval(63, 22, 147, 106, fill=blend(pal["panel"], "#ffffff", 0.07),
+                      outline=blend(pal["panel"], "#ffffff", 0.14))
         self._swatch(c, (75, 34, 135, 94), iid)
         name = self.item["name"]
         if self.kind == "food":
@@ -173,8 +168,8 @@ class ShopCard(tk.Canvas):
                       font=(self.app.font_ui, 10, "bold"),
                       fill=DIM if locked else TEXT)
         # кнопка (i) справа сверху
-        c.create_oval(186, 8, 202, 24, fill=blend(PANEL, "#ffffff", 0.12),
-                      outline=BORDER)
+        c.create_oval(186, 8, 202, 24, fill=blend(pal["panel"], "#ffffff", 0.12),
+                      outline=pal["border"])
         c.create_text(194, 16, text="i",
                       font=(self.app.font_ui, 8, "bold"), fill=GOLD)
         self._btn(c, 28, 134, 182, 172, owned, selected, locked, level)
@@ -197,6 +192,7 @@ class ShopCard(tk.Canvas):
         fnt = (self.app.font_ui, 8 if small else 10, "bold")
         cy = (y1 + y2) // 2
         cx = (x1 + x2) // 2
+        pal = ui_palette(self.app.save)
         if locked:
             round_rect(c, x1, y1, x2, y2, r, fill=LOCKED_BG, outline="")
             c.create_text(cx, cy, text=f"\U0001f512 ур. {self.item['level']}",
@@ -204,25 +200,28 @@ class ShopCard(tk.Canvas):
             return
         if owned:
             if self.kind == "food":
-                round_rect(c, x1, y1, x2, y2, r, fill=BORDER, outline="")
+                round_rect(c, x1, y1, x2, y2, r, fill=pal["border"],
+                           outline="")
                 c.create_text(cx, cy, text="Куплено", font=fnt, fill=TEXT)
             elif selected:
-                gradient_round_btn(c, x1, y1, x2, y2, r, ACCENT_DARK,
-                                   blend(ACCENT_DARK, "#000000", 0.3),
+                gradient_round_btn(c, x1, y1, x2, y2, r, pal["accent_dark"],
+                                   blend(pal["accent_dark"], "#000000", 0.3),
                                    steps=8)
                 c.create_text(cx, cy, text="Выбрано", font=fnt,
-                              fill="#c9ffd4")
+                              fill=pal["accent_bright"])
             else:
-                round_rect(c, x1, y1, x2, y2, r, fill=BORDER, outline="")
+                round_rect(c, x1, y1, x2, y2, r, fill=pal["border"],
+                           outline="")
                 c.create_text(cx, cy, text="Выбрать", font=fnt, fill=TEXT)
             return
-        # покупка: овальная зелёная кнопка с ценой
-        gradient_round_btn(c, x1, y1, x2, y2, r, *_BTN_GREEN, steps=8)
+        # покупка: овальная кнопка с ценой (палитра темы, 1.1.1)
+        gradient_round_btn(c, x1, y1, x2, y2, r, pal["btn1"], pal["btn2"],
+                           steps=8)
         round_rect(c, x1 + 4, y1 + 2, x2 - 4,
-                   y1 + (y2 - y1) * 0.42, max(4, r - 6), fill="#ffffff",
-                   stipple="gray25", outline="")
+                   y1 + (y2 - y1) * 0.28, max(4, r - 6), fill="#ffffff",
+                   stipple="gray12", outline="")
         price = f"{chr(0x25c9)} {self.item['price']} монет"
-        c.create_text(cx, cy, text=price, font=fnt, fill=_BTN_GREEN_FG)
+        c.create_text(cx, cy, text=price, font=fnt, fill=pal["btn_fg"])
 
     def _motion(self, event):
         if 180 <= event.x <= 210 and event.y <= 26:
@@ -310,21 +309,42 @@ class ShopCard(tk.Canvas):
 class ShopScreen(Screen):
     def __init__(self, master, app):
         super().__init__(master, app)
-        self.mid = "#173725"
-        self.bot = "#122a1c"
-        # 1.1: ярче градиентный фон магазина
-        self.bg = GradientBG(self, "#1e4a2e", "#15382b", accent=ACCENT_BRIGHT)
+        self.pal = ui_palette(app.save)
+        self._pal_theme = app.save.get("theme")
+        self._build()
+
+    def _apply_palette(self):
+        """1.1.1: при смене выбранного фона весь интерфейс магазина
+        перестраивается под палитру новой темы."""
+        self.pal = ui_palette(self.app.save)
+        theme = self.app.save.get("theme")
+        if self._pal_theme == theme:
+            return
+        self._pal_theme = theme
+        close_all_tips()
+        for w in self.winfo_children():
+            w.destroy()
+        self._build()
+
+    def _build(self):
+        app = self.app
+        pal = self.pal
+        self.mid = pal["mid"]
+        self.bot = pal["bot"]
+        # 1.1.1: фон и акценты магазина выводятся из выбранного фона змейки
+        self.bg = GradientBG(self, pal["bg1"], pal["bg2"],
+                             accent=pal["accent_bright"])
         self.bg.place(x=0, y=0, relwidth=1, relheight=1)
-        head = tk.Frame(self, bg=BG)
+        head = tk.Frame(self, bg=pal["bg1"])
         head.pack(fill="x", padx=24, pady=(12, 0))
-        tk.Label(head, text="МАГАЗИН", bg=BG, fg=ACCENT_BRIGHT,
+        tk.Label(head, text="МАГАЗИН", bg=pal["bg1"], fg=pal["accent_bright"],
                  font=(app.font_title, 20, "bold")).pack(side="left")
         self.coins_var = tk.StringVar()
-        tk.Label(head, textvariable=self.coins_var, bg=BG, fg=GOLD,
+        tk.Label(head, textvariable=self.coins_var, bg=pal["bg1"], fg=GOLD,
                  font=(app.font_ui, 13, "bold")).pack(side="right")
 
         self.status_var = tk.StringVar()
-        tk.Label(self, textvariable=self.status_var, bg=BG, fg=DIM,
+        tk.Label(self, textvariable=self.status_var, bg=pal["bg1"], fg=DIM,
                  font=(app.font_ui, 10)).pack()
 
         body = tk.Frame(self, bg=self.mid)
@@ -364,8 +384,8 @@ class ShopScreen(Screen):
 
         self.back_btn = GradientButton(
             self, "←  Назад", lambda: app.show("MenuScreen"),
-            width=190, height=44, radius=18, c1=_BTN_GREEN[0], c2=_BTN_GREEN[1],
-            fg=_BTN_GREEN_FG, app_bg=self.bot,
+            width=190, height=44, radius=18, c1=pal["btn1"], c2=pal["btn2"],
+            fg=pal["btn_fg"], app_bg=self.bot,
             font=(app.font_ui, 12, "bold"), hover_scale=0.04)
         self.back_btn.pack(pady=(6, 10))
 
@@ -374,6 +394,7 @@ class ShopScreen(Screen):
                                  width=max(400, event.width - 22))
 
     def on_show(self):
+        self._apply_palette()
         close_all_tips()
         self._rebuild()
         self.scroller.yview_moveto(0)
@@ -442,11 +463,12 @@ class ShopScreen(Screen):
         head = tk.Canvas(self.all_inner, width=770, height=32, bg=self.mid,
                          highlightthickness=0)
         head.pack(pady=(10, 4))
-        gradient_round_btn(head, 2, 2, 767, 29, 15, PANEL,
-                           blend(PANEL, ACCENT_DARK, 0.5))
+        gradient_round_btn(head, 2, 2, 767, 29, 15, self.pal["panel"],
+                           blend(self.pal["panel"], self.pal["accent_dark"],
+                                 0.5))
         head.create_text(20, 16, text=titles.get(kind, ""), anchor="w",
                          font=(self.app.font_ui, 11, "bold"),
-                         fill=ACCENT_BRIGHT)
+                         fill=self.pal["accent_bright"])
         grid = tk.Frame(self.all_inner, bg=self.mid)
         grid.pack(padx=8)
         items = self._items_for(kind)
@@ -459,9 +481,11 @@ class ShopScreen(Screen):
             self._mini_cards.append(card)
         GradientButton(self.all_inner, "←  В магазин", self._show_main,
                        width=190, height=42, radius=16,
-                       c1=_BTN_GREEN[0], c2=_BTN_GREEN[1], fg=_BTN_GREEN_FG,
+                       c1=self.pal["btn1"], c2=self.pal["btn2"],
+                       fg=self.pal["btn_fg"],
                        app_bg=self.mid, font=(self.app.font_ui, 11, "bold"),
                        hover_scale=0.035).pack(pady=(10, 8))
+        self.all_inner.pack(fill="both", expand=True)
 
     def _show_main(self):
         self._all_kind = None
@@ -528,15 +552,16 @@ class ShopScreen(Screen):
             "color": "Показать все цвета", "theme": "Показать все фоны",
             "food": "Показать всю еду", "acc": "Показать все аксессуары",
         }
+        pal = self.pal
         for title, kind, items, _all in sections:
             head = tk.Canvas(self.inner, width=770, height=32, bg=self.mid,
                              highlightthickness=0)
             head.pack(pady=(10, 2))
-            gradient_round_btn(head, 2, 2, 767, 29, 15, PANEL,
-                               blend(PANEL, ACCENT_DARK, 0.5))
+            gradient_round_btn(head, 2, 2, 767, 29, 15, pal["panel"],
+                               blend(pal["panel"], pal["accent_dark"], 0.5))
             head.create_text(20, 16, text=title, anchor="w",
                              font=(self.app.font_ui, 11, "bold"),
-                             fill=ACCENT_BRIGHT)
+                             fill=pal["accent_bright"])
             pages = max(1, (len(items) + _COLS - 1) // _COLS)
             lbl = head.create_text(748, 16, text=f"1 / {pages}", anchor="e",
                                    font=(self.app.font_ui, 9, "bold"),
@@ -546,16 +571,16 @@ class ShopScreen(Screen):
             rowf.pack()
             left = GradientButton(
                 rowf, "◀", (lambda k=kind: self._flip(k, -1)),
-                width=46, height=64, radius=14, c1=_BTN_GREEN[0],
-                c2=_BTN_GREEN[1], fg=TEXT, app_bg=self.mid,
+                width=46, height=64, radius=14, c1=pal["btn1"],
+                c2=pal["btn2"], fg=pal["btn_fg"], app_bg=self.mid,
                 font=(self.app.font_ui, 14, "bold"), hover_scale=0.06)
             left.pack(side="left", padx=(0, 4))
             grid = tk.Frame(rowf, bg=self.mid)
             grid.pack(side="left")
             right = GradientButton(
                 rowf, "▶", (lambda k=kind: self._flip(k, 1)),
-                width=46, height=64, radius=14, c1=_BTN_GREEN[0],
-                c2=_BTN_GREEN[1], fg=TEXT, app_bg=self.mid,
+                width=46, height=64, radius=14, c1=pal["btn1"],
+                c2=pal["btn2"], fg=pal["btn_fg"], app_bg=self.mid,
                 font=(self.app.font_ui, 14, "bold"), hover_scale=0.06)
             right.pack(side="left", padx=(4, 0))
             self._arrows[kind] = (left, right)
@@ -569,9 +594,9 @@ class ShopScreen(Screen):
                 GradientButton(self.inner, all_btn_texts[kind],
                                (lambda k=kind: self._show_all(k)),
                                width=240, height=36, radius=14,
-                               c1=blend(PANEL, ACCENT_DARK, 0.45),
-                               c2=blend(PANEL, ACCENT_DARK, 0.75),
-                               fg=ACCENT_BRIGHT, app_bg=self.mid,
+                               c1=blend(pal["panel"], pal["accent_dark"], 0.45),
+                               c2=blend(pal["panel"], pal["accent_dark"], 0.75),
+                               fg=pal["accent_bright"], app_bg=self.mid,
                                font=(self.app.font_ui, 10, "bold"),
                                hover_scale=0.035).pack(pady=(4, 0))
         self._shop_total = len(self._shop_queue)

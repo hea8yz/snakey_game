@@ -7,10 +7,6 @@ from snakey_content import (
 
 
     ACCENT,
-    ACCENT_BRIGHT,
-    ACCENT_DARK,
-    BG,
-    BLUE,
     BORDER,
     DIFFICULTIES,
     DIFF_SLIDER,
@@ -31,7 +27,8 @@ from snakey_content import (
 )
 from snakey_drawing import draw_acc
 from snakey_save import level_from_exp
-from snakey_utils import blend, gradient_bands, hsv_hex, round_rect, seg_color
+from snakey_utils import (blend, gradient_bands, hsv_hex, round_rect,
+                          seg_color, ui_palette)
 from snakey_widgets import (GradientBG, GradientButton, RoundButton, Screen,
                             gradient_round_btn)
 
@@ -48,10 +45,19 @@ NOTE = "\u266a"
 
 class VolumeSlider(tk.Canvas):
     """Компактный слайдер громкости в стиле игры (0..100)."""
-    def __init__(self, master, bg, on_change, width=200, height=30):
+    def __init__(self, master, bg, on_change, width=200, height=30,
+                 track=PANEL, track_border=BORDER, fill=ACCENT, fg=TEXT,
+                 knob="#eafff0", knob_outline=ACCENT):
         super().__init__(master, width=width, height=height, bg=bg,
                          highlightthickness=0)
         self.on_change = on_change
+        # 1.1.1: цвета слайдера следуют палитре выбранного фона
+        self.track = track
+        self.track_border = track_border
+        self.fill = fill
+        self.fg = fg
+        self.knob = knob
+        self.knob_outline = knob_outline
         # ВАЖНО: нельзя использовать имена _w/_h — это внутренние поля tkinter
         # (Tcl-путь виджета). Перезапись _w ломала виджет: настройки не открывались.
         self._sw = width
@@ -80,32 +86,53 @@ class VolumeSlider(tk.Canvas):
         mid = h / 2
         x2 = pad + (self._sw - pad * 2 - 34) * self.value / 100.0
         round_rect(self, pad, mid - 4, self._sw - pad - 34, mid + 4, 4,
-                   fill=PANEL, outline=BORDER)
+                   fill=self.track, outline=self.track_border)
         if self.value > 0:
             round_rect(self, pad, mid - 4, max(pad + 8, x2), mid + 4, 4,
-                       fill=ACCENT, outline="")
+                       fill=self.fill, outline="")
         self.create_oval(x2 - 7, mid - 7, x2 + 7, mid + 7,
-                         fill="#eafff0", outline=ACCENT)
+                         fill=self.knob, outline=self.knob_outline)
         self.create_text(self._sw - pad, mid, anchor="e",
-                         text=f"{self.value}%", fill=TEXT,
+                         text=f"{self.value}%", fill=self.fg,
                          font=("Helvetica", 9, "bold"))
 
 class SettingsScreen(Screen):
     def __init__(self, master, app):
         super().__init__(master, app)
-        self.mid = blend(BG, "#0f1a26", 0.55)
-        self.bot = blend(BG, "#0f1a26", 0.85)
-        self.bg = GradientBG(self, BG, "#0f1a26", accent=BLUE)
+        self.pal = ui_palette(app.save)
+        self._pal_theme = app.save.get("theme")
+        self._build()
+
+    def _apply_palette(self):
+        """1.1.1: при смене выбранного фона весь интерфейс настроек
+        перестраивается под палитру новой темы (кроме кнопок сложности —
+        они всегда в своих цветах DIFF_SLIDER)."""
+        self.pal = ui_palette(self.app.save)
+        theme = self.app.save.get("theme")
+        if self._pal_theme == theme:
+            return
+        self._pal_theme = theme
+        for w in self.winfo_children():
+            w.destroy()
+        self._build()
+
+    def _build(self):
+        app = self.app
+        pal = self.pal
+        self.mid = pal["mid"]
+        self.bot = pal["bot"]
+        self.bg = GradientBG(self, pal["bg1"], pal["bg2"],
+                             accent=pal["accent_bright"])
         self.bg.place(x=0, y=0, relwidth=1, relheight=1)
-        tk.Label(self, text="НАСТРОЙКИ", bg=BG, fg=ACCENT,
+        tk.Label(self, text="НАСТРОЙКИ", bg=pal["bg1"], fg=pal["accent"],
                  font=(app.font_title, 20, "bold")).pack(pady=(14, 2))
-        self.preview = tk.Canvas(self, width=320, height=132, bg=BG,
+        self.preview = tk.Canvas(self, width=320, height=132, bg=pal["bg1"],
                                  highlightthickness=0)
         self.preview.pack(pady=(4, 0))
         tk.Label(self, text="Скин, фон и аксессуары выбираются в магазине",
-                 bg=BG, fg=DIM, font=(app.font_ui, 9)).pack()
+                 bg=pal["bg1"], fg=DIM, font=(app.font_ui, 9)).pack()
         self.status_var = tk.StringVar()
-        tk.Label(self, textvariable=self.status_var, bg=BG, fg=DIM,
+        tk.Label(self, textvariable=self.status_var, bg=pal["bg1"], fg=DIM,
                  font=(app.font_ui, 10)).pack()
 
         body = tk.Frame(self, bg=self.mid)
@@ -138,11 +165,13 @@ class SettingsScreen(Screen):
         self._section("Производительность")
         self.low_btn = RoundButton(
             self.inner, "", self._toggle_low, width=380, height=42,
-            app_bg=self.mid, font=(app.font_ui, 10, "bold"))
+            bg=pal["panel"], app_bg=self.mid,
+            font=(app.font_ui, 10, "bold"))
         self.low_btn.pack(pady=(2, 4))
         self.au_btn = RoundButton(
             self.inner, "", self._toggle_au, width=380, height=42,
-            app_bg=self.mid, font=(app.font_ui, 10, "bold"))
+            bg=pal["panel"], app_bg=self.mid,
+            font=(app.font_ui, 10, "bold"))
         self.au_btn.pack(pady=(2, 4))
 
         self._section("Громкость")
@@ -153,29 +182,40 @@ class SettingsScreen(Screen):
         self._icon_oval = None
         self.sound_btn = RoundButton(
             self.inner, "", self._toggle_sound, width=380, height=42,
-            app_bg=self.mid, font=(app.font_ui, 10, "bold"))
+            bg=pal["panel"], app_bg=self.mid,
+            font=(app.font_ui, 10, "bold"))
         self.sound_btn.pack(pady=(2, 4))
         self.music_btn = RoundButton(
             self.inner, "", self._toggle_music, width=380, height=42,
-            app_bg=self.mid, font=(app.font_ui, 10, "bold"))
+            bg=pal["panel"], app_bg=self.mid,
+            font=(app.font_ui, 10, "bold"))
         self.music_btn.pack(pady=(2, 4))
         mrow = tk.Frame(self.inner, bg=self.mid)
         mrow.pack(pady=(2, 0))
         tk.Label(mrow, text="Музыка", bg=self.mid, fg=TEXT,
                  font=(app.font_ui, 10), width=9,
                  anchor="w").pack(side="left")
-        self.music_vol = VolumeSlider(mrow, self.mid, self._on_music_vol)
+        self.music_vol = VolumeSlider(
+            mrow, self.mid, self._on_music_vol, track=pal["panel"],
+            track_border=pal["border"], fill=pal["accent"], fg=TEXT,
+            knob=blend(pal["accent_bright"], "#ffffff", 0.2),
+            knob_outline=pal["accent"])
         self.music_vol.pack(side="left")
         srow = tk.Frame(self.inner, bg=self.mid)
         srow.pack(pady=(2, 2))
         tk.Label(srow, text="Звуки", bg=self.mid, fg=TEXT,
                  font=(app.font_ui, 10), width=9,
                  anchor="w").pack(side="left")
-        self.sound_vol = VolumeSlider(srow, self.mid, self._on_sound_vol)
+        self.sound_vol = VolumeSlider(
+            srow, self.mid, self._on_sound_vol, track=pal["panel"],
+            track_border=pal["border"], fill=pal["accent"], fg=TEXT,
+            knob=blend(pal["accent_bright"], "#ffffff", 0.2),
+            knob_outline=pal["accent"])
         self.sound_vol.pack(side="left")
         self.mute_btn = RoundButton(
             self.inner, "", self._toggle_mute, width=380, height=42,
-            app_bg=self.mid, font=(app.font_ui, 10, "bold"))
+            bg=pal["panel"], app_bg=self.mid,
+            font=(app.font_ui, 10, "bold"))
         self.mute_btn.pack(pady=(2, 4))
 
         self._section("Фоновая музыка")
@@ -183,11 +223,12 @@ class SettingsScreen(Screen):
         self.track_frame.pack()
         self.track_prev_btn = RoundButton(
             self.track_frame, "◀", self._track_prev, width=56, height=42,
-            app_bg=self.mid, font=(self.app.font_ui, 12, "bold"))
+            bg=pal["panel"], app_bg=self.mid,
+            font=(self.app.font_ui, 12, "bold"))
         self.track_prev_btn.pack(side="left", padx=(0, 6))
         self.track_btn = GradientButton(
             self.track_frame, "", self._track_next, width=280, height=42,
-            radius=14, c1="#2ea043", c2="#155d24", fg="#eafff0",
+            radius=14, c1=pal["btn1"], c2=pal["btn2"], fg=pal["btn_fg"],
             app_bg=self.mid, font=(self.app.font_ui, 10, "bold"),
             hover_scale=0.035)
         self.track_btn.pack(side="left")
@@ -196,7 +237,8 @@ class SettingsScreen(Screen):
         self.track_icons.pack(side="left", padx=(6, 0))
         self.track_next_btn = RoundButton(
             self.track_frame, "▶", self._track_next, width=56, height=42,
-            app_bg=self.mid, font=(self.app.font_ui, 12, "bold"))
+            bg=pal["panel"], app_bg=self.mid,
+            font=(self.app.font_ui, 12, "bold"))
         self.track_next_btn.pack(side="left", padx=(6, 0))
         tk.Label(self.inner,
                  text="Новый трек можно получить за достижения",
@@ -209,8 +251,15 @@ class SettingsScreen(Screen):
         RoundButton(self, "←  Назад", lambda: app.show("MenuScreen"),
                     width=170, height=40, app_bg=self.bot,
                     font=(app.font_ui, 11, "bold")).pack(pady=(6, 10))
+        # кэши пересоздания кнопок сбрасываем: после перестройки под новую
+        # тему кнопки сложности/размера/треков строятся заново
+        self._diff_key = None
+        self._size_key = None
+        self._tracks_key = None
 
     def on_show(self):
+        # 1.1.1: палитра настроек следует за выбранным фоном
+        self._apply_palette()
         self._rebuild()
         self.bg.set_animated(not self.app.save.get("low_spec"))
         self.scroller.yview_moveto(0)
@@ -240,11 +289,12 @@ class SettingsScreen(Screen):
         cv = tk.Canvas(self.inner, width=380, height=32, bg=self.mid,
                        highlightthickness=0)
         cv.pack(pady=(12, 4))
-        gradient_round_btn(cv, 2, 2, 377, 29, 15, PANEL,
-                           blend(PANEL, ACCENT_DARK, 0.5))
+        pal = self.pal
+        gradient_round_btn(cv, 2, 2, 377, 29, 15, pal["panel"],
+                           blend(pal["panel"], pal["accent_dark"], 0.5))
         cv.create_text(190, 16, text=title,
                        font=(self.app.font_ui, 11, "bold"),
-                       fill=ACCENT_BRIGHT)
+                       fill=pal["accent_bright"])
 
     def _paint_preview(self):
         """Экранчик предпросмотра: змейка выбранным цветом с аксессуаром
@@ -312,8 +362,9 @@ class SettingsScreen(Screen):
         btn = self.low_btn
         btn.text = ("Режим для слабых устройств:  ВКЛ ✓" if on
                     else "Режим для слабых устройств:  ВЫКЛ ✗")
-        btn.base_bg = ACCENT_DARK if on else PANEL
-        btn.base_fg = "#c9ffd4" if on else TEXT
+        pal = self.pal
+        btn.base_bg = pal["accent_dark"] if on else pal["panel"]
+        btn.base_fg = pal["accent_bright"] if on else TEXT
         btn.hover_bg = blend(btn.base_bg, "#ffffff", 0.12)
         btn.press_bg = blend(btn.base_bg, "#000000", 0.18)
         btn.repaint()
@@ -328,8 +379,9 @@ class SettingsScreen(Screen):
         btn = self.sound_btn
         btn.text = ("Звуковые эффекты:  ВКЛ ✓" if on
                     else "Звуковые эффекты:  ВЫКЛ ✗")
-        btn.base_bg = ACCENT_DARK if on else PANEL
-        btn.base_fg = "#c9ffd4" if on else TEXT
+        pal = self.pal
+        btn.base_bg = pal["accent_dark"] if on else pal["panel"]
+        btn.base_fg = pal["accent_bright"] if on else TEXT
         btn.hover_bg = blend(btn.base_bg, "#ffffff", 0.12)
         btn.press_bg = blend(btn.base_bg, "#000000", 0.18)
         btn.repaint()
@@ -344,8 +396,9 @@ class SettingsScreen(Screen):
         btn = self.music_btn
         btn.text = "Фоновая музыка:  ВКЛ ✓" if on \
             else "Фоновая музыка:  ВЫКЛ ✗"
-        btn.base_bg = ACCENT_DARK if on else PANEL
-        btn.base_fg = "#c9ffd4" if on else TEXT
+        pal = self.pal
+        btn.base_bg = pal["accent_dark"] if on else pal["panel"]
+        btn.base_fg = pal["accent_bright"] if on else TEXT
         btn.hover_bg = blend(btn.base_bg, "#ffffff", 0.12)
         btn.press_bg = blend(btn.base_bg, "#000000", 0.18)
         btn.repaint()
@@ -366,8 +419,9 @@ class SettingsScreen(Screen):
         btn = self.mute_btn
         btn.text = ("Беззвучный режим:  ВКЛ ✓" if on
                     else "Беззвучный режим:  ВЫКЛ ✗")
-        btn.base_bg = ACCENT_DARK if on else PANEL
-        btn.base_fg = "#c9ffd4" if on else TEXT
+        pal = self.pal
+        btn.base_bg = pal["accent_dark"] if on else pal["panel"]
+        btn.base_fg = pal["accent_bright"] if on else TEXT
         btn.hover_bg = blend(btn.base_bg, "#ffffff", 0.12)
         btn.press_bg = blend(btn.base_bg, "#000000", 0.18)
         btn.repaint()
@@ -416,8 +470,9 @@ class SettingsScreen(Screen):
         on = bool(self.app.save.get("autoupdate", True))
         btn = self.au_btn
         btn.text = "Автообновление:  ВКЛ ✓" if on else "Автообновление:  ВЫКЛ ✗"
-        btn.base_bg = ACCENT_DARK if on else PANEL
-        btn.base_fg = "#c9ffd4" if on else TEXT
+        pal = self.pal
+        btn.base_bg = pal["accent_dark"] if on else pal["panel"]
+        btn.base_fg = pal["accent_bright"] if on else TEXT
         btn.hover_bg = blend(btn.base_bg, "#ffffff", 0.12)
         btn.press_bg = blend(btn.base_bg, "#000000", 0.18)
         btn.repaint()
@@ -445,7 +500,8 @@ class SettingsScreen(Screen):
         idx = ids.index(cur) + 1
         name = MUSIC_BY_ID[cur]["name"]
         self.track_btn.text = f"♫ {name}   ·   {idx} из {len(owned)}"
-        self.track_btn.base_fg = "#c9ffd4" if len(owned) > 1 else TEXT
+        self.track_btn.base_fg = (self.pal["accent_bright"]
+                                  if len(owned) > 1 else TEXT)
         self.track_btn.repaint()
         multi = len(owned) > 1
         for b in (self.track_prev_btn, self.track_next_btn):
@@ -573,12 +629,14 @@ class SettingsScreen(Screen):
             for key in WINDOW_SIZE_ORDER:
                 w_, h_ = WINDOW_SIZES[key]
                 selected = key == cur_size
+                pal = self.pal
                 btn = RoundButton(
                     self.size_frame, f"{WINDOW_SIZE_LABELS[key]}  {w_}\u00d7{h_}",
                     command=(lambda k=key: self._set_size(k)),
                     width=150, height=42,
-                    bg=ACCENT_DARK if selected else PANEL,
-                    fg="#c9ffd4" if selected else TEXT, app_bg=self.mid,
+                    bg=pal["accent_dark"] if selected else pal["panel"],
+                    fg=pal["accent_bright"] if selected else TEXT,
+                    app_bg=self.mid,
                     font=(self.app.font_ui, 10, "bold"))
                 btn.pack(side="left", padx=4)
         theme = THEME_BY_ID.get(self.app.save.get("theme"), THEMES[0])

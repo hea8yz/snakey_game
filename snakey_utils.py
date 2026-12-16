@@ -1,7 +1,16 @@
 import colorsys
 
 
-from snakey_content import BG, FOOD_BY_ID, GRADIENTS, THEME_BY_ID
+from snakey_content import (
+
+    ACCENT,
+    BG,
+    FOOD_BY_ID,
+    GRADIENTS,
+    TEXT,
+    THEMES,
+    THEME_BY_ID,
+)
 
 
 _BLEND_CACHE = {}
@@ -35,6 +44,89 @@ def hsv_hex(h, s, v):
         _HSV_CACHE.clear()
     _HSV_CACHE[key] = res
     return res
+# ---------- единая палитра интерфейса (1.1.1) ----------
+
+_UI_BASE = "#0d1117"      # тёмная база для приглушения светлых тем
+_PAL_CACHE = {}
+
+
+def _hsl_parts(col):
+    """(светлота 0..1, насыщенность 0..1) — для анализа темы."""
+    try:
+        r = int(col[1:3], 16) / 255.0
+        g = int(col[3:5], 16) / 255.0
+        b = int(col[5:7], 16) / 255.0
+    except (ValueError, TypeError, IndexError):
+        return 0.0, 0.0
+    _h, l, s = colorsys.rgb_to_hls(r, g, b)
+    return l, s
+
+
+def _fit_dark(col, max_l=0.34):
+    """Светлые темы (зима/сакура/пустыня) приглушает к тёмной базе, чтобы белый
+    текст оставался читаемым; тёмные темы не трогает."""
+    l, _s = _hsl_parts(col)
+    if l <= max_l:
+        return col
+    lb = _hsl_parts(_UI_BASE)[0]
+    t = (l - max_l) / max(0.001, l - lb)
+    return blend(col, _UI_BASE, min(0.85, max(0.15, t)))
+
+
+def ui_palette(save):
+    """Единая палитра всех экранов, выводимая из выбранного фона (темы) змейки —
+    той же, что рисуется на экранчике предпросмотра в настройках.
+
+    Возвращает dict с ключами:
+      bg1/bg2        — верх/низ градиентного фона экрана;
+      mid/bot        — подложки панелей и нижних зон;
+      panel/panel2   — карточки/секции (чуть светлее и темнее фона);
+      border         — рамки в цвете границы темы;
+      accent/accent_bright/accent_dark — акценты от темы (для малонасыщенных
+      тем — фирменный зелёный игры);
+      text/dim       — текст;
+      btn1/btn2/btn_fg — единая градиентная пара основных кнопок.
+    """
+    tid = save.get("theme") if isinstance(save, dict) else None
+    pal = _PAL_CACHE.get(tid)
+    if pal is not None:
+        return pal
+    theme = THEME_BY_ID.get(tid) or THEMES[0]
+    grad = theme.get("grad") or (theme["grid_a"], theme["grid_b"])
+    bg1 = _fit_dark(grad[0])
+    bg2 = _fit_dark(grad[1])
+    border = blend(theme["border"], "#ffffff", 0.06)
+    # акцент — от границы темы; почти серые границы (ночь/космос/туман)
+    # заменяем фирменным зелёным, чтобы интерфейс не выцветал
+    _l, sat = _hsl_parts(theme["border"])
+    acc_base = theme["border"] if sat >= 0.15 else ACCENT
+    accent = blend(acc_base, "#ffffff", 0.22)
+    accent_bright = blend(acc_base, "#ffffff", 0.55)
+    accent_dark = acc_base
+    panel = blend(bg1, "#ffffff", 0.08)
+    pal = {
+        "bg1": bg1,
+        "bg2": bg2,
+        "mid": blend(bg1, _UI_BASE, 0.45),
+        "bot": blend(bg2, _UI_BASE, 0.78),
+        "panel": panel,
+        "panel2": blend(panel, _UI_BASE, 0.38),
+        "border": border,
+        "accent": accent,
+        "accent_bright": accent_bright,
+        "accent_dark": accent_dark,
+        "text": TEXT,
+        "dim": "#8b949e",
+        "btn1": accent,
+        "btn2": blend(acc_base, "#000000", 0.5),
+        "btn_fg": "#ffffff",
+    }
+    if len(_PAL_CACHE) > 64:
+        _PAL_CACHE.clear()
+    _PAL_CACHE[tid] = pal
+    return pal
+
+
 def round_pts(x1, y1, x2, y2, radius):
     return (
         x1 + radius, y1, x2 - radius, y1, x2, y1, x2, y1 + radius,
