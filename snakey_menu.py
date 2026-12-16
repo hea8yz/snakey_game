@@ -588,10 +588,20 @@ class MenuScreen(Screen):
         self.anim_job = self.after(60, self._animate)
 
     def _open_changelog(self):
+        theme_id = self.app.save.get("theme")
         if self._raise_window("_changelog_win"):
-            return
-        # 1.1: update log в зелёной гамме — основном цвете игры
-        wbg = "#0c1a10"
+            # 1.1.2: при смене темы окно пересобирается под новую палитру
+            if getattr(self, "_changelog_theme", None) == theme_id:
+                return
+            try:
+                self._changelog_win.destroy()
+            except tk.TclError:
+                pass
+            self._changelog_win = None
+        # 1.1.2: update log в палитре выбранного фона — как все остальные экраны
+        pal = self.pal
+        wbg = pal["bot"]
+        self._changelog_theme = theme_id
         win = tk.Toplevel(self)
         self._changelog_win = win
         win.title("Update log — SNAKEY")
@@ -611,17 +621,19 @@ class MenuScreen(Screen):
         self._borderless(win, "Update log — SNAKEY", 560, wbg, on_close=close)
         cv = tk.Canvas(win, width=560, height=88, bg=wbg, highlightthickness=0)
         cv.pack()
-        gradient_bands(cv, 0, 0, 560, 88, wbg, "#14351e", 12)
+        gradient_bands(cv, 0, 0, 560, 88, wbg,
+                       blend(wbg, pal["accent_dark"], 0.55), 12)
         cx, cyc = 280, 40
         for k in range(16):
             a = math.radians(k * 22.5)
             cv.create_line(cx + math.cos(a) * 42, cyc + math.sin(a) * 42,
                            cx + math.cos(a) * 60, cyc + math.sin(a) * 60,
-                           fill=blend(self.pal["accent"], wbg, 0.4), width=2)
+                           fill=blend(pal["accent"], wbg, 0.4), width=2)
         cv.create_text(cx + 2, cyc + 1, text="UPDATE LOG",
-                       font=(self.app.font_title, 20, "bold"), fill="#0a2d12")
+                       font=(self.app.font_title, 20, "bold"),
+                       fill=blend(pal["accent_dark"], "#000000", 0.55))
         cv.create_text(cx, cyc, text="UPDATE LOG",
-                       font=(self.app.font_title, 20, "bold"), fill=self.pal["accent_bright"])
+                       font=(self.app.font_title, 20, "bold"), fill=pal["accent_bright"])
         cv.create_text(cx, cyc + 26, text="история изменений SNAKEY",
                        font=(self.app.font_ui, 9), fill=DIM)
         body = tk.Frame(win, bg=wbg)
@@ -642,24 +654,24 @@ class MenuScreen(Screen):
             pill = tk.Canvas(inner, width=540, height=30, bg=wbg,
                              highlightthickness=0)
             pill.pack(pady=(10, 0))
-            round_rect(pill, 1, 1, 538, 29, 14, fill="#12251a",
-                       outline=blend(self.pal["accent"], wbg, 0.45))
+            round_rect(pill, 1, 1, 538, 29, 14, fill=pal["panel2"],
+                       outline=blend(pal["accent"], wbg, 0.45))
             pill.create_text(18, 15, text=f"v{ver}", anchor="w",
                              font=(self.app.font_ui, 11, "bold"),
-                             fill=self.pal["accent_bright"])
+                             fill=pal["accent_bright"])
             pill.create_text(522, 15, text=f"{len(items)} обновлений", anchor="e",
                              font=(self.app.font_ui, 8), fill=DIM)
             for line in items:
                 row = tk.Frame(inner, bg=wbg)
                 row.pack(fill="x", padx=30, pady=1)
-                tk.Label(row, text="＋", bg=wbg, fg=self.pal["accent"],
+                tk.Label(row, text="＋", bg=wbg, fg=pal["accent"],
                          font=(self.app.font_ui, 10, "bold")).pack(
                              side="left", padx=(2, 7))
-                tk.Label(row, text=line, bg=wbg, fg=TEXT, wraplength=450,
+                tk.Label(row, text=line, bg=wbg, fg=pal["text"], wraplength=450,
                          justify="left", font=(self.app.font_ui, 9),
                          anchor="w").pack(side="left")
         RoundButton(win, "Закрыть", close, width=150, height=38,
-                    bg="#184d28", fg="#eafff0", app_bg=wbg,
+                    bg=pal["btn1"], fg=pal["btn_fg"], app_bg=wbg,
                     font=(self.app.font_ui, 10, "bold")).pack(pady=12)
         win.protocol("WM_DELETE_WINDOW", close)
         self._center_window(win)
