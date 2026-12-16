@@ -157,6 +157,12 @@ class GameScreen(MinigameMixin, Screen):
         self._render_job = None
         self._early_job = None
         self._pts_cache = {}
+        # перф 1.1.2: номер последнего нарисованного тика (рендер-кадры между тиками
+        # при строгой сетке пиксельно идентичны - см. _render_loop); тик шиммера слайдера;
+        # кэш цветов частиц
+        self._last_render_tick = None
+        self._shim_tick = -1
+        self._fx_fills = []
 
     def on_show(self):
         self._cancel()
@@ -196,7 +202,11 @@ class GameScreen(MinigameMixin, Screen):
                 self._early_job = self.after(
                     max(1, int((0.5 - p) * self.speed)), self._fire_early)
         self._prog = min(1.0, p)
-        if not self.low:
+        # перф 1.1.2: при строгой поклеточной отрисовке всё содержимое кадра зависит
+        # только от tick_count, поэтому повторный _draw с тем же тиком даёт
+        # пиксельно тот же кадр - пропускаем (раньше кадры дублировались каждые 30 мс
+        # до следующего тика, что давало постоянную фоновую нагрузку и фризы)
+        if not self.low and self.tick_count != self._last_render_tick:
             self._draw()
         self._start_render()
 
@@ -325,8 +335,11 @@ class GameScreen(MinigameMixin, Screen):
         self._seg_scells = []
         self._seg_fills = []
         self._fx_items = []
+        self._fx_fills = []
         self._seg_active = 0
         self._fx_active = 0
+        self._last_render_tick = None
+        self._shim_tick = -1
         if self.mg == "mg1":
             self._spawn_food("apple")
             self._spawn_food("apple")
@@ -516,16 +529,16 @@ class GameScreen(MinigameMixin, Screen):
         self._schedule()
 
     @staticmethod
-    def _draw_shade_fruit(c, cx, cy, color, simple=False):
+    def _draw_shade_fruit(c, cx, cy, color, simple=False, tag="food"):
         if not simple:
             c.create_oval(cx - 14, cy - 14, cx + 14, cy + 14, fill=color,
-                          stipple="gray25", outline="", tags="food")
+                          stipple="gray25", outline="", tags=tag)
         c.create_oval(cx - 9, cy - 9, cx + 9, cy + 9, fill=color,
-                      outline=blend(color, "#000000", 0.35), tags="food")
+                      outline=blend(color, "#000000", 0.35), tags=tag)
         c.create_oval(cx - 5, cy - 6, cx - 1, cy - 2,
-                      fill=blend(color, "#ffffff", 0.55), outline="", tags="food")
+                      fill=blend(color, "#ffffff", 0.55), outline="", tags=tag)
         c.create_oval(cx - 1, cy - 13, cx + 4, cy - 8, fill=ACCENT,
-                      outline="", tags="food")
+                      outline="", tags=tag)
 
     def on_key(self, event):
         key = event.keysym.lower()
@@ -1166,6 +1179,7 @@ class GameScreen(MinigameMixin, Screen):
         self._seg_scells = []
         self._seg_fills = []
         self._fx_items = []
+        self._fx_fills = []
         self._seg_active = 0
         self._fx_active = 0
         self._mgsnake_items = []
@@ -1239,27 +1253,38 @@ class GameScreen(MinigameMixin, Screen):
                 for it in sh_items:
                     c.itemconfig(it, state="normal")
                 self._shimmer_shown = True
-            for i, it in enumerate(sh_items):
-                x0 = 12 + i * (seg_w + 10)
-                off = (self.tick_count * 3) % (seg_w + 24) - 12
-                c.coords(it, x0 + off, y0 + 3, x0 + off + 10, y1 - 3)
+            if self._shim_tick != self.tick_count:
+                # перф 1.1.2: смещение шиммера меняется только с тиком - не дёргаем
+                # coords каждый кадр
+                self._shim_tick = self.tick_count
+                for i, it in enumerate(sh_items):
+                    x0 = 12 + i * (seg_w + 10)
+                    off = (self.tick_count * 3) % (seg_w + 24) - 12
+                    c.coords(it, x0 + off, y0 + 3, x0 + off + 10, y1 - 3)
 
-    def _draw_foods(self, phase, simple):
+    def _draw_foods(self, phase, simple, only_pop=False):
         c = self.canvas
         for fd in self.foods:
             kind, (r, col) = fd[0], fd[1]
+            born = self._food_born.get((r, col), 0)
+            # перф 1.1.2: стабильная еда (анимация появления закончилась) рисуется
+            # под тегом foodst и не пересоздаётся при анимации соседней еды;
+            # еда без записи в _food_born (мг-фрукты) считается всегда «живой»
+            popping = (born is not None and 0 <= self.tick_count - born < 4)
+            if only_pop and not popping:
+                continue
             fx = col * CELL + CELL / 2
             fy = r * CELL + CELL / 2
+            tag = "food" if (popping or simple) else "foodst"
             if kind == "mgfruit":
                 self._draw_shade_fruit(c, fx, fy,
                                        self.fruit_colors.get((r, col), RED),
-                                       simple)
+                                       simple, tag)
             else:
-                born = self._food_born.get((r, col), 0)
                 scale = (fd[2] if len(fd) > 2 else 1.0) \
                     * min(1.0, 0.35 + 0.22 * (self.tick_count - born))
                 draw_food(c, fx, fy, kind, phase, simple=simple,
-                          scale=scale, tags="food")
+                          scale=scale, tags=tag)
 
     def _draw(self):
         c = self.canvas
@@ -1269,20 +1294,27 @@ class GameScreen(MinigameMixin, Screen):
         phase = self.tick_count * 0.35
         if self.low:
             if self._foods_dirty:
-                c.delete("food")
+                c.delete("food", "foodst")
                 self._draw_foods(0.0, True)
                 self._foods_dirty = False
                 self._dark_dirty = True
         else:
             # перерисовываем еду только когда она изменилась или играет
-            # анимация появления — иначе оставляем как есть (перф)
+            # анимация появления — иначе оставляем как есть (перф);
+            # 1.1.2: при анимации пересоздаются только «выезжающие» фрукты (тег food),
+            # стабильные (foodst) не трогаются; окно анимации 4 тика - раньше
+            # фрукт застывал на 79% размера, не дорисовываясь до полного
             pop_active = any(
-                self.tick_count - self._food_born.get(f[1], 0) < 3
+                self.tick_count - self._food_born.get(f[1], 0) < 4
                 for f in self.foods)
-            if self._foods_dirty or pop_active:
-                c.delete("food")
+            if self._foods_dirty:
+                c.delete("food", "foodst")
                 self._draw_foods(phase, False)
                 self._foods_dirty = False
+                self._dark_dirty = True
+            elif pop_active:
+                c.delete("food")
+                self._draw_foods(phase, False, only_pop=True)
                 self._dark_dirty = True
 
         sel = self.app.save.get("selected", ACCENT)
@@ -1404,11 +1436,13 @@ class GameScreen(MinigameMixin, Screen):
             self._mg7_darkness()
 
         fxp = self._fx_items
+        fxf = self._fx_fills
         nfx = len(self.particles)
         while len(fxp) < nfx:
             fxp.append(c.create_oval(-40, -40, -39, -39, fill="#ffffff",
                                      outline="", tags="particles",
                                      state="hidden"))
+            fxf.append(None)
         if self._fx_active > nfx:
             for i in range(nfx, self._fx_active):
                 c.itemconfig(fxp[i], state="hidden")
@@ -1418,7 +1452,10 @@ class GameScreen(MinigameMixin, Screen):
             it = fxp[i]
             c.coords(it, int(x - rad), int(y - rad),
                      int(x + rad), int(y + rad))
-            c.itemconfig(it, fill=color)
+            if fxf[i] != color:
+                # перф 1.1.2: itemconfig только при реальной смене цвета
+                c.itemconfig(it, fill=color)
+                fxf[i] = color
             if i >= prev_active:
                 # перф: state — только для частиц, ставших видимыми в этом кадре
                 c.itemconfig(it, state="normal")
@@ -1443,3 +1480,6 @@ class GameScreen(MinigameMixin, Screen):
                           text="ПАУЗА  —  P чтобы продолжить",
                           font=(self.app.font_ui, 13, "bold"), fill=TEXT,
                           tags="overlay")
+        # перф 1.1.2: фиксируем отрисованный тик - рендер-кадры между тиками
+        # с тем же tick_count пропускаются (см. _render_loop)
+        self._last_render_tick = self.tick_count
