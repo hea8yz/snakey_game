@@ -3,8 +3,6 @@ import tkinter as tk
 
 from snakey_content import (
 
-    BG,
-    BLUE,
     DIFFICULTIES,
     DIFF_SLIDER,
     DIM,
@@ -12,10 +10,9 @@ from snakey_content import (
     LOCKED_BG,
     MG_DIFF_ORDER,
     MINIGAMES,
-    PANEL,
 )
 from snakey_save import level_from_exp
-from snakey_utils import blend, round_rect
+from snakey_utils import blend, round_rect, ui_palette
 from snakey_widgets import (GradientBG, GradientButton, RoundButton, Screen,
                             gradient_round_btn)
 
@@ -29,18 +26,40 @@ _PLAY_W = 110
 class MiniScreen(Screen):
     def __init__(self, master, app):
         super().__init__(master, app)
-        self.mid = blend(BG, "#0c1a30", 0.55)
-        self.bot = blend(BG, "#0c1a30", 0.85)
-        self.bg = GradientBG(self, BG, "#0c1a30", accent=BLUE)
+        self.pal = ui_palette(app.save)
+        self._pal_theme = app.save.get("theme")
+        self._build()
+
+    def _apply_palette(self):
+        """1.1.1: при смене выбранного фона экран мини-игр перестраивается
+        под палитру новой темы."""
+        self.pal = ui_palette(self.app.save)
+        theme = self.app.save.get("theme")
+        if self._pal_theme == theme:
+            return
+        self._pal_theme = theme
+        for w in self.winfo_children():
+            w.destroy()
+        self._build()
+
+    def _build(self):
+        app = self.app
+        pal = self.pal
+        self.mid = pal["mid"]
+        self.bot = pal["bot"]
+        self.bg = GradientBG(self, pal["bg1"], pal["bg2"],
+                             accent=pal["accent_bright"])
         self.bg.place(x=0, y=0, relwidth=1, relheight=1)
-        tk.Label(self, text="МИНИ-ИГРЫ", bg=BG, fg="#7cb3ff",
+        tk.Label(self, text="МИНИ-ИГРЫ", bg=pal["bg1"],
+                 fg=pal["accent_bright"],
                  font=(app.font_title, 20, "bold")).pack(pady=(12, 2))
         self.status_var = tk.StringVar()
-        tk.Label(self, textvariable=self.status_var, bg=BG, fg=DIM,
+        tk.Label(self, textvariable=self.status_var, bg=pal["bg1"], fg=DIM,
                  font=(app.font_ui, 10)).pack()
-        shell_row = tk.Frame(self, bg=BG)
+        shell_row = tk.Frame(self, bg=pal["bg1"])
         shell_row.pack(pady=6, expand=True, fill="both")
-        self.scroller = tk.Canvas(shell_row, bg=BG, highlightthickness=0)
+        self.scroller = tk.Canvas(shell_row, bg=pal["bg1"],
+                                  highlightthickness=0)
         bar = tk.Scrollbar(shell_row, orient="vertical",
                            command=self.scroller.yview)
         self.scroller.configure(yscrollcommand=bar.set)
@@ -56,12 +75,14 @@ class MiniScreen(Screen):
         self._card_widgets = {}
         self._built_level = -1
         GradientButton(self, "←  Назад", lambda: app.show("MenuScreen"),
-                       width=190, height=44, radius=18, c1="#3b82f6",
-                       c2="#1d4ed8", fg="#eaf2ff", app_bg=self.bot,
+                       width=190, height=44, radius=18, c1=pal["btn1"],
+                       c2=pal["btn2"], fg=pal["btn_fg"], app_bg=self.bot,
                        font=(app.font_ui, 12, "bold"),
                        hover_scale=0.04).pack(pady=(6, 8))
 
     def on_show(self):
+        # 1.1.1: палитра экрана следует за выбранным фоном
+        self._apply_palette()
         self._rebuild()
         self.bg.set_animated(not self.app.save.get("low_spec"))
 
@@ -123,15 +144,17 @@ class MiniScreen(Screen):
         else:
             card.pack(pady=4)
         self._card_widgets[mg_key] = card
+        pal = self.pal
         # скруглённая градиентная карточка во всю ширину
-        gradient_round_btn(card, 2, 2, CARD_W - 2, CARD_H - 2, 18, PANEL,
-                           blend(PANEL, "#0c1a30", 0.4), steps=12)
+        gradient_round_btn(card, 2, 2, CARD_W - 2, CARD_H - 2, 18,
+                           pal["panel"], pal["panel2"], steps=12)
         round_rect(card, 2, 2, CARD_W - 2, CARD_H - 2, 18, fill="",
-                   outline=blend(BLUE, PANEL, 0.35))
-        round_rect(card, 10, 14, 15, CARD_H - 14, 3, fill=BLUE, outline="")
+                   outline=blend(pal["accent"], pal["panel"], 0.35))
+        round_rect(card, 10, 14, 15, CARD_H - 14, 3, fill=pal["accent"],
+                   outline="")
         card.create_text(28, 28, text=f"{mg['icon']}  {mg['label']}",
                          anchor="w", font=(self.app.font_title, 15, "bold"),
-                         fill="#7cb3ff")
+                         fill=pal["accent_bright"])
         card.create_text(28, 56, text=mg.get("desc", ""), anchor="nw",
                          width=500, justify="left",
                          font=(self.app.font_ui, 9), fill=DIM)
@@ -143,7 +166,7 @@ class MiniScreen(Screen):
                                          font=(self.app.font_ui, 11, "bold"),
                                          fill=GOLD)
         level, current = self._current_diff(mg_key)
-        row = tk.Frame(card, bg=PANEL)
+        row = tk.Frame(card, bg=pal["panel"])
         card._row_win = card.create_window(28, 140, window=row, anchor="w")
         card._row = row
         card._diff_state = (level, current)
@@ -152,7 +175,8 @@ class MiniScreen(Screen):
         play = GradientButton(
             card, "ИГРАТЬ", lambda: self._play(mg_key),
             width=_PLAY_W, height=CARD_H - 24, radius=16,
-            c1="#3b82f6", c2="#1d4ed8", fg="#eaf2ff", app_bg=self.mid,
+            c1=pal["btn1"], c2=pal["btn2"], fg=pal["btn_fg"],
+            app_bg=self.mid,
             font=(self.app.font_ui, 13, "bold"), hover_scale=0.05)
         card.create_window(CARD_W - _PLAY_W // 2 - 14, CARD_H // 2,
                            window=play)
@@ -166,7 +190,7 @@ class MiniScreen(Screen):
             if dcfg["level"] > level:
                 btn = RoundButton(row, f"\U0001f512 ур. {dcfg['level']}",
                                   width=128, height=48, bg=LOCKED_BG, fg=DIM,
-                                  app_bg=PANEL,
+                                  app_bg=self.pal["panel"],
                                   font=(self.app.font_ui, 10, "bold"))
             else:
                 col = DIFF_SLIDER[key][0]
@@ -180,7 +204,8 @@ class MiniScreen(Screen):
                     c1=blend(col, lit, amt),
                     c2=blend(DIFF_SLIDER[key][1], lit, amt),
                     fg="#0b2413" if key in ("normal", "medium") else "#fff3e0",
-                    app_bg=PANEL, font=(self.app.font_ui, 10, "bold"),
+                    app_bg=self.pal["panel"],
+                    font=(self.app.font_ui, 10, "bold"),
                     hover_scale=0.05, sticker_key=key, sticker_color=col)
             btn.pack(side="left", padx=3)
 
@@ -226,7 +251,7 @@ class MiniScreen(Screen):
                     row.destroy()
                 except tk.TclError:
                     pass
-            row = tk.Frame(card, bg=PANEL)
+            row = tk.Frame(card, bg=self.pal["panel"])
             card.itemconfig(card._row_win, window=row)
             card._row = row
             card._diff_state = (level, current)

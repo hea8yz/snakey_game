@@ -370,6 +370,10 @@ class GameScreen(MinigameMixin, Screen):
         self._tick_start = time.monotonic()
         # noinspection PyArgumentList
         self.job = self.after(self.speed, self._tick)
+        # суб-тик анимация должна продолжаться и между тиками: _cancel выше
+        # убивает render-loop, без перезапуска между тиками рисуется единственный
+        # кадр с _prog = 0, и кольцо головы отстаёт от сегментов на клетку
+        self._start_render()
 
     def _theme(self):
         return THEME_BY_ID.get(self.app.save.get("theme"), THEMES[0])
@@ -792,6 +796,13 @@ class GameScreen(MinigameMixin, Screen):
         if self.mg not in (None, "mg1", "mg2", "mg3") \
                 and not self._mg_after_tick():
             return
+
+        if self.low:
+            # в упрощённом режиме суб-тиковых кадров нет - единственный кадр
+            # рисуется здесь с _prog = 0; синхронизируем prev со змейкой,
+            # чтобы кольцо/глаза и сегменты показали новую позицию сразу,
+            # без отставания на клетку
+            self._prev_snake = list(self.snake)
 
         self._draw()
         self._schedule()
@@ -1331,7 +1342,11 @@ class GameScreen(MinigameMixin, Screen):
         pts_cache = self._pts_cache
         for i in range(need):
             r, col = self.snake[i]
-            if i < len(prev) and prog > 0.0:
+            # лерпим всегда, включая prog == 0: кадр тика рисуется от prev,
+            # иначе сегмент 0 прыгает на новую клетку, а кольцо головы
+            # (см. _head_pos) остаётся на старой - впереди головы появляется
+            # "кубик"-сегмент. При prog == 0 лерп даёт prev - без скачка.
+            if i < len(prev):
                 pr, pc = prev[i]
                 if abs(pr - r) <= 1 and abs(pc - col) <= 1:
                     rf = pr + (r - pr) * prog

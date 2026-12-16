@@ -6,17 +6,15 @@ from snakey_content import (
 
     ACHIEVEMENTS,
     BG,
-    BORDER,
     DIM,
     GOLD,
     LOCKED_BG,
-    PANEL,
     TEXT,
 )
 from snakey_assets import sfx
 from snakey_save import ach_claimable, ach_reward_text, ach_value, \
     claim_ach_reward
-from snakey_utils import blend, round_rect
+from snakey_utils import blend, round_rect, ui_palette
 from snakey_widgets import (GradientBG, GradientButton, Screen,
                             gradient_round_btn)
 
@@ -71,42 +69,53 @@ class AchCard(tk.Canvas):
         frac = max(0.0, min(1.0, val / goal))
         W, H = _CARD_W, _CARD_H
         pulse = 0.5 + 0.5 * math.sin(self._phase * 2.4)
+        # 1.1.1: карточки в палитре выбранного фона; готовая к получению —
+        # яркая зелёная (фирменный цвет награды игры)
+        pal = ui_palette(self.app.save)
         if st == "claim":
             glow = 0.10 + 0.10 * pulse
-            gradient_round_btn(c, 2, 2, W - 2, H - 2, 18, "#8957e5",
-                               blend("#5b2fb8", "#ffffff", glow), steps=12)
+            gradient_round_btn(c, 2, 2, W - 2, H - 2, 18, pal["accent"],
+                               blend(pal["accent_dark"], "#ffffff", glow),
+                               steps=12)
             round_rect(c, 2, 2, W - 2, H - 2, 18, fill="",
-                       outline=blend("#c9a8ff", "#ffffff", 0.25 * pulse),
+                       outline=blend(pal["accent_bright"], "#ffffff",
+                                     0.25 * pulse),
                        width=2)
         elif st == "claimed":
-            gradient_round_btn(c, 2, 2, W - 2, H - 2, 18, PANEL,
-                               blend(PANEL, "#8957e5", 0.14), steps=12)
+            gradient_round_btn(c, 2, 2, W - 2, H - 2, 18, pal["panel"],
+                               blend(pal["panel"], pal["accent_dark"], 0.14),
+                               steps=12)
             round_rect(c, 2, 2, W - 2, H - 2, 18, fill="",
-                       outline=blend(BORDER, "#8957e5", 0.4))
+                       outline=blend(pal["border"], pal["accent"], 0.4))
         else:
-            gradient_round_btn(c, 2, 2, W - 2, H - 2, 18, PANEL,
-                               blend(PANEL, "#000000", 0.22), steps=12)
-            round_rect(c, 2, 2, W - 2, H - 2, 18, fill="", outline=BORDER)
+            gradient_round_btn(c, 2, 2, W - 2, H - 2, 18, pal["panel"],
+                               blend(pal["panel"], "#000000", 0.22), steps=12)
+            round_rect(c, 2, 2, W - 2, H - 2, 18, fill="",
+                       outline=pal["border"])
         # значок слева
         bx0, by0, bx1, by1 = 14, H // 2 - 28, 70, H // 2 + 28
         if st == "claim":
-            c.create_oval(bx0, by0, bx1, by1, fill="#a371f7",
-                          outline=blend("#ffffff", "#c9a8ff", 0.5), width=2)
+            c.create_oval(bx0, by0, bx1, by1,
+                          fill=blend(pal["accent"], "#ffffff", 0.15),
+                          outline=blend(pal["accent_bright"], "#ffffff", 0.5),
+                          width=2)
         elif st == "claimed":
-            c.create_oval(bx0, by0, bx1, by1, fill="#4b3577",
-                          outline="#8957e5")
+            c.create_oval(bx0, by0, bx1, by1, fill=pal["panel2"],
+                          outline=pal["accent"])
         else:
-            c.create_oval(bx0, by0, bx1, by1, fill="#241a3a", outline="#4b3577")
+            c.create_oval(bx0, by0, bx1, by1, fill=pal["panel2"],
+                          outline=pal["border"])
         c.create_text((bx0 + bx1) // 2, H // 2 - 1,
                       text="✓" if st != "locked" else "★",
                       font=(self.app.font_title, 18, "bold"),
-                      fill="#ffffff" if st == "claim" else "#c9a8ff")
+                      fill="#ffffff" if st == "claim"
+                      else pal["accent_bright"])
         # название и описание
         tx = 84
         c.create_text(tx, 16, text=ach["name"], anchor="w",
                       font=(self.app.font_ui, 12, "bold"),
                       fill="#ffffff" if st == "claim"
-                      else "#e2d5ff" if st == "claimed" else TEXT)
+                      else pal["accent_bright"] if st == "claimed" else TEXT)
         c.create_text(tx, 36, text=ach["desc"], anchor="w",
                       font=(self.app.font_ui, 9), fill=DIM)
         # прогресс (только у невыполненных)
@@ -114,7 +123,7 @@ class AchCard(tk.Canvas):
             round_rect(c, tx, 52, tx + 310, 66, 7, fill=LOCKED_BG, outline="")
             if frac > 0:
                 round_rect(c, tx, 52, int(tx + max(8, 310 * frac)), 66, 7,
-                           fill="#a371f7", outline="")
+                           fill=pal["accent"], outline="")
             c.create_text(tx + 320, 59, text=f"{min(val, goal)}/{goal}",
                           anchor="w", font=(self.app.font_ui, 9, "bold"),
                           fill=DIM)
@@ -125,8 +134,8 @@ class AchCard(tk.Canvas):
         if st == "claim":
             # кнопка «Забрать» — пульсирует вместе с карточкой
             kx1, ky1, kx2, ky2 = W - 190, 44, W - 18, 72
-            gradient_round_btn(c, kx1, ky1, kx2, ky2, 14, "#2ea043",
-                               blend("#155d24", "#ffffff", 0.12 * pulse),
+            gradient_round_btn(c, kx1, ky1, kx2, ky2, 14, pal["btn1"],
+                               blend(pal["btn2"], "#ffffff", 0.12 * pulse),
                                steps=8)
             c.create_text((kx1 + kx2) // 2, (ky1 + ky2) // 2,
                           text="🎁 Забрать награду",
@@ -135,7 +144,8 @@ class AchCard(tk.Canvas):
             self.config(cursor="hand2")
         elif st == "claimed":
             c.create_text(rx, 52, text="ПОЛУЧЕНО ✓", anchor="e",
-                          font=(self.app.font_ui, 10, "bold"), fill="#7ee787")
+                          font=(self.app.font_ui, 10, "bold"),
+                          fill=pal["accent_bright"])
             self.config(cursor="arrow")
         else:
             c.create_text(rx, 52, text="—", anchor="e",
@@ -152,21 +162,43 @@ class AchCard(tk.Canvas):
 class AchScreen(Screen):
     def __init__(self, master, app):
         super().__init__(master, app)
-        self.mid = blend(BG, "#160f28", 0.55)
-        self.bot = blend(BG, "#160f28", 0.85)
-        self.bg = GradientBG(self, BG, "#160f28", accent="#8957e5")
+        self.pal = ui_palette(app.save)
+        self._pal_theme = app.save.get("theme")
+        self._build()
+
+    def _apply_palette(self):
+        """1.1.1: при смене выбранного фона экран достижений перестраивается
+        под палитру новой темы."""
+        self.pal = ui_palette(self.app.save)
+        theme = self.app.save.get("theme")
+        if self._pal_theme == theme:
+            return
+        self._pal_theme = theme
+        for w in self.winfo_children():
+            w.destroy()
+        self._build()
+
+    def _build(self):
+        app = self.app
+        pal = self.pal
+        self.mid = pal["mid"]
+        self.bot = pal["bot"]
+        self.bg = GradientBG(self, pal["bg1"], pal["bg2"],
+                             accent=pal["accent_bright"])
         self.bg.place(x=0, y=0, relwidth=1, relheight=1)
-        head = tk.Frame(self, bg=BG)
+        head = tk.Frame(self, bg=pal["bg1"])
         head.pack(fill="x", padx=24, pady=(12, 0))
-        tk.Label(head, text="ДОСТИЖЕНИЯ", bg=BG, fg="#c9a8ff",
+        tk.Label(head, text="ДОСТИЖЕНИЯ", bg=pal["bg1"],
+                 fg=pal["accent_bright"],
                  font=(app.font_title, 20, "bold")).pack(side="left")
         self.count_var = tk.StringVar()
-        tk.Label(head, textvariable=self.count_var, bg=BG, fg="#a371f7",
+        tk.Label(head, textvariable=self.count_var, bg=pal["bg1"],
+                 fg=pal["accent"],
                  font=(app.font_ui, 13, "bold")).pack(side="right")
         self.status_var = tk.StringVar()
-        tk.Label(self, textvariable=self.status_var, bg=BG, fg=DIM,
+        tk.Label(self, textvariable=self.status_var, bg=pal["bg1"], fg=DIM,
                  font=(app.font_ui, 10)).pack()
-        self.prog = tk.Canvas(self, width=420, height=14, bg=BG,
+        self.prog = tk.Canvas(self, width=420, height=14, bg=pal["bg1"],
                               highlightthickness=0)
         self.prog.pack(pady=(2, 0))
         body = tk.Frame(self, bg=self.mid)
@@ -190,12 +222,14 @@ class AchScreen(Screen):
         self._anim_job = None
         self._anim_t = 0.0
         GradientButton(self, "←  Назад", lambda: app.show("MenuScreen"),
-                       width=190, height=44, radius=18, c1="#8957e5",
-                       c2="#5b2fb8", fg="#f4efff", app_bg=self.bot,
+                       width=190, height=44, radius=18, c1=pal["btn1"],
+                       c2=pal["btn2"], fg=pal["btn_fg"], app_bg=self.bot,
                        font=(app.font_ui, 12, "bold"),
                        hover_scale=0.04).pack(pady=(6, 10))
 
     def on_show(self):
+        # 1.1.1: палитра экрана следует за выбранным фоном
+        self._apply_palette()
         self._rebuild()
         self.bg.set_animated(not self.app.save.get("low_spec"))
         self.scroller.yview_moveto(0)
@@ -249,13 +283,14 @@ class AchScreen(Screen):
         self.count_var.set(f"{len(done)} / {len(ACHIEVEMENTS)}")
         frac = len(done) / max(1, len(ACHIEVEMENTS))
         p = self.prog
+        pal = self.pal
         p.delete("all")
-        round_rect(p, 1, 1, 418, 13, 6, fill=LOCKED_BG, outline=BORDER)
+        round_rect(p, 1, 1, 418, 13, 6, fill=LOCKED_BG, outline=pal["border"])
         if frac > 0:
             width = max(14, round(418 * frac))
             seg_w = width / 5
             for k in range(5):
-                col = blend("#8957e5", "#c9a8ff", k / 4)
+                col = blend(pal["accent"], pal["accent_bright"], k / 4)
                 round_rect(p, 1 + k * seg_w, 1, 1 + (k + 1) * seg_w, 13, 5,
                            fill=col, outline="")
         if self._built and self._cards:
