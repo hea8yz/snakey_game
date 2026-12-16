@@ -592,11 +592,37 @@ class SoundManager:
                 self._backend = "winsound"
             except Exception:
                 self._backend = None
+            self._prebuild_sfx_async()
             return
         for cand in ("afplay", "aplay", "paplay"):
             if shutil.which(cand):
                 self._backend = cand
                 break
+        self._prebuild_sfx_async()
+
+    def _prebuild_sfx_async(self):
+        # перф 1.1.2: готовим кэш-варианты SFX для текущей громкости в фоне,
+        # чтобы первый проигрыш звука не делал чтение/масштабирование wav в UI-потоке
+        try:
+            step = self._sfx_step()
+        except Exception:
+            step = 0
+        if 0 >= step or step >= VOL_STEPS:
+            return
+        threading.Thread(target=self._prebuild_sfx, args=(step,),
+                         daemon=True).start()
+
+    def _prebuild_sfx(self, step):
+        try:
+            for name in SFX_NAMES:
+                src = SOUNDS_DIR / f"{name}.wav"
+                if not src.exists():
+                    continue
+                dst = src.with_name(f"{name}_v{step}.wav")
+                if not dst.exists():
+                    _scaled_copy(src, dst, step)
+        except Exception:
+            pass
 
     # ---------- громкость ----------
     def _sfx_step(self):
