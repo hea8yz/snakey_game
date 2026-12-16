@@ -73,8 +73,15 @@ $files = @($manifest -split "`r?`n" | ForEach-Object { $_.Trim() } |
 
 $updated = 0; $added = 0; $unchanged = 0; $failed = 0
 foreach ($f in $files) {
-    # safety: only plain files in the game folder
-    if ($f -match "[/\\]" -or $f.StartsWith(".")) { continue }
+    # safety: no hidden/dot files
+    if ($f.StartsWith(".")) { continue }
+    # files may live in subfolders (core/, ui/) - create them on demand
+    $subdir = Split-Path -Parent $f
+    if ($subdir) {
+        if (-not (Test-Path -LiteralPath $subdir)) {
+            New-Item -ItemType Directory -Force -Path $subdir | Out-Null
+        }
+    }
     $tmp = Join-Path $env:TEMP ("snakey_up_" + [System.Guid]::NewGuid().ToString("N") + ".tmp")
     try {
         $wc.DownloadFile($RepoBase + $f, $tmp)
@@ -109,6 +116,24 @@ foreach ($f in $files) {
     } else {
         $added++
         Write-Host ("  [+] " + $f + "  (new)") -ForegroundColor Green
+    }
+}
+
+# New layout (core/, ui/): remove legacy modules that used to lie in the game
+# folder root, so old copies do not shadow the updated ones.
+if (Test-Path -LiteralPath (Join-Path "core" "snakey_content.py")) {
+    $legacy = @(
+        "snakey_achievements.py", "snakey_assets.py", "snakey_content.py",
+        "snakey_drawing.py", "snakey_game.py", "snakey_menu.py",
+        "snakey_minigames.py", "snakey_minis.py", "snakey_save.py",
+        "snakey_settings.py", "snakey_shop.py", "snakey_utils.py",
+        "snakey_widgets.py"
+    )
+    foreach ($old in $legacy) {
+        if (Test-Path -LiteralPath $old) {
+            Remove-Item -LiteralPath $old -Force
+            Write-Host ("  [-] " + $old + "  (moved into core/ or ui/)") -ForegroundColor DarkGray
+        }
     }
 }
 

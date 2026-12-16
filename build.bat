@@ -40,7 +40,7 @@ rem --- 3. Build the exe ---
 echo [1/3] Building SNAKEY.exe - this takes about a minute...
 set "ICON_ARG="
 if exist assets\snakey.ico set "ICON_ARG=--icon assets\snakey.ico"
-python -m PyInstaller --clean --noconfirm --onefile --windowed --name SNAKEY %ICON_ARG% snakey_main.py
+python -m PyInstaller --clean --noconfirm --onefile --windowed --paths core --paths ui --name SNAKEY %ICON_ARG% snakey_main.py
 if errorlevel 1 (
     echo.
     echo [ERROR] Build failed - see PyInstaller messages above.

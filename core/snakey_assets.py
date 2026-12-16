@@ -18,7 +18,8 @@ def _base_dir():
     # оставались в файловой системе и их можно было менять/модить без пересборки
     if getattr(sys, "frozen", False):
         return Path(sys.executable).resolve().parent
-    return Path(__file__).resolve().parent
+    # модуль лежит в core/, а assets/ - в корне проекта
+    return Path(__file__).resolve().parent.parent
 
 
 ASSETS_DIR = _base_dir() / "assets"
