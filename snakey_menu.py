@@ -114,8 +114,9 @@ class MenuScreen(Screen):
                    stipple="gray25", outline="", tags=("menu", tag))
         ids = gradient_round_btn(self.bg, x1, y1, x2, y2, r, c1, c2,
                                  tags=("menu", tag))
-        round_rect(self.bg, x1 + 4, y1 + 3, x2 - 4, y1 + bh * 0.30,
-                   max(4, r - 6), fill="#ffffff", stipple="gray12",
+        # 1.1.1: блик максимально ослаблен - узкая полоска у верхней кромки
+        round_rect(self.bg, x1 + 4, y1 + 3, x2 - 4, y1 + max(5, bh * 0.11),
+                   max(3, r - 7), fill="#ffffff", stipple="gray12",
                    outline="", tags=("menu", tag))
         self.bg.create_text(cx, cy + 1, text=text,
                             font=(self.app.font_ui, fsize, "bold"), fill=fg,
@@ -341,8 +342,9 @@ class MenuScreen(Screen):
                            blend(self.pal["panel"], self.pal["accent_dark"], 0.35),
                            steps=12,
                            tags=("menu", "level"))
-        round_rect(self.bg, bx0 + 3, by + 2, bx1 - 3, by + 30, 16,
-                   fill="#ffffff", stipple="gray25", outline="",
+        # 1.1.1: блик на панели уровня ослаблен
+        round_rect(self.bg, bx0 + 3, by + 2, bx1 - 3, by + 13, 6,
+                   fill="#ffffff", stipple="gray12", outline="",
                    tags=("menu", "level"))
         # бейдж уровня: кольцо + градиент, кольцо пульсирует (анимация)
         br = 22

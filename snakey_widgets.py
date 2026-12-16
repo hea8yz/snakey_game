@@ -73,8 +73,10 @@ class RoundButton(tk.Canvas):
                        stipple="gray25", outline="")
             round_rect(self, 1, 1, w - 1, h - 1, r, fill=bg,
                        outline=self.outline or blend(bg, "#000000", 0.3))
-            round_rect(self, 4, 3, w - 4, h * 0.40, max(4, r - 6),
-                       fill=blend(bg, "#ffffff", 0.06), outline="")
+            # 1.1.1: блик максимально ослаблен - узкая полоска вверху,
+            # текст не перекрывает
+            round_rect(self, 4, 3, w - 4, max(6, h * 0.13), max(3, r - 8),
+                       fill=blend(bg, "#ffffff", 0.04), outline="")
         self.create_text(w / 2, h / 2 - 1, text=self.text, font=self.font,
                          fill=self.base_fg)
 
@@ -264,10 +266,11 @@ class GradientButton(tk.Canvas):
             c2 = blend(self.c2, "#ffffff", 0.16 * t)
             self._ids = gradient_round_btn(self, x1, y1, x2, y2, r, c1, c2,
                                            steps=self.steps)
+            # 1.1.1: блик максимально ослаблен - узкая полоска gray12,
+            # текст не перекрывает
             round_rect(self, x1 + 3, y1 + 2, x2 - 3,
-                       y1 + (y2 - y1) * 0.28, max(4, r - 6),
-                       fill="#ffffff", stipple="gray12" if t < 0.5 else "gray25",
-                       outline="")
+                       y1 + max(5, (y2 - y1) * 0.11), max(3, r - 7),
+                       fill="#ffffff", stipple="gray12", outline="")
             if self.sticker_key and t > 0.05:
                 draw_diff_stickers(self, x1 + 4, y1 + 2, x2 - 4, y2 - 2,
                                    self.sticker_key,
