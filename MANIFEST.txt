@@ -1,18 +1,18 @@
-# SNAKEY — список файлов для автообновления (скачиваются из ветки main)
-snakey_achievements.py
-snakey_assets.py
-snakey_content.py
-snakey_drawing.py
-snakey_game.py
+# SNAKEY - список файлов для автообновления (скачиваются из ветки main)
 snakey_main.py
-snakey_menu.py
-snakey_minigames.py
-snakey_minis.py
-snakey_save.py
-snakey_settings.py
-snakey_shop.py
-snakey_utils.py
-snakey_widgets.py
+core/snakey_content.py
+core/snakey_save.py
+core/snakey_assets.py
+core/snakey_utils.py
+core/snakey_drawing.py
+ui/snakey_widgets.py
+ui/snakey_menu.py
+ui/snakey_shop.py
+ui/snakey_settings.py
+ui/snakey_minis.py
+ui/snakey_achievements.py
+ui/snakey_game.py
+ui/snakey_minigames.py
 update.bat
 snakey_update.ps1
 README.md

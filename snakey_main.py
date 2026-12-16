@@ -1,3 +1,14 @@
+import os as _os
+import sys as _sys
+
+# Модули проекта разложены по папкам: core/ (ядро игры) и ui/ (экраны и виджеты).
+# Добавляем обе папки в sys.path, чтобы все "import snakey_*" работали как раньше.
+_HERE = _os.path.dirname(_os.path.abspath(__file__))
+for _sub in ("core", "ui"):
+    _dir = _os.path.join(_HERE, _sub)
+    if _os.path.isdir(_dir) and _dir not in _sys.path:
+        _sys.path.insert(0, _dir)
+
 import tkinter as tk
 import tkinter.font as tkfont
 
