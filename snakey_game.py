@@ -231,13 +231,11 @@ class GameScreen(MinigameMixin, Screen):
         return out
 
     def _head_pos(self):
-        """Интерполированная (дробная) позиция головы для отрисовки."""
-        prev = self._prev_snake
-        if prev and self._prog < 1.0:
-            pr, pc = prev[0]
-            r, c = self.snake[0]
-            if abs(pr - r) <= 1 and abs(pc - c) <= 1:
-                return (pr + (r - pr) * self._prog, pc + (c - pc) * self._prog)
+        """Логическая (целая) позиция головы для отрисовки.
+
+        1.1.1: отрисовка строго по клеткам - без межклеточного скольжения
+        (сегменты наезжали друг на друга и поворот выглядел не по клеткам).
+        Суб-тики задают только момент раннего поворота (см. _fire_early)."""
         return (float(self.snake[0][0]), float(self.snake[0][1]))
 
     def new_game(self, mode=None):
@@ -370,10 +368,6 @@ class GameScreen(MinigameMixin, Screen):
         self._tick_start = time.monotonic()
         # noinspection PyArgumentList
         self.job = self.after(self.speed, self._tick)
-        # суб-тик анимация должна продолжаться и между тиками: _cancel выше
-        # убивает render-loop, без перезапуска между тиками рисуется единственный
-        # кадр с _prog = 0, и кольцо головы отстаёт от сегментов на клетку
-        self._start_render()
 
     def _theme(self):
         return THEME_BY_ID.get(self.app.save.get("theme"), THEMES[0])
@@ -796,13 +790,6 @@ class GameScreen(MinigameMixin, Screen):
         if self.mg not in (None, "mg1", "mg2", "mg3") \
                 and not self._mg_after_tick():
             return
-
-        if self.low:
-            # в упрощённом режиме суб-тиковых кадров нет - единственный кадр
-            # рисуется здесь с _prog = 0; синхронизируем prev со змейкой,
-            # чтобы кольцо/глаза и сегменты показали новую позицию сразу,
-            # без отставания на клетку
-            self._prev_snake = list(self.snake)
 
         self._draw()
         self._schedule()
@@ -1337,34 +1324,19 @@ class GameScreen(MinigameMixin, Screen):
         # субтики: каждый кадр сегменты рисуются между prev и текущей клеткой
         # (lerp по _prog). Позиция квантуется (20 шагов у головы, 5 дальше) и
         # полигоны берутся из кэша - round_pts не пересчитывается на каждый кадр
-        prev = self._prev_snake
-        prog = self._prog
+        # 1.1.1: строго по клеткам - сегменты рисуются в логических клетках,
+        # без межклеточного лерпа (он давал наезды сегментов и "слишком
+        # плавное/быстрое" движение). Суб-тики задают только момент поворота.
         pts_cache = self._pts_cache
         for i in range(need):
             r, col = self.snake[i]
-            # лерпим всегда, включая prog == 0: кадр тика рисуется от prev,
-            # иначе сегмент 0 прыгает на новую клетку, а кольцо головы
-            # (см. _head_pos) остаётся на старой - впереди головы появляется
-            # "кубик"-сегмент. При prog == 0 лерп даёт prev - без скачка.
-            if i < len(prev):
-                pr, pc = prev[i]
-                if abs(pr - r) <= 1 and abs(pc - col) <= 1:
-                    rf = pr + (r - pr) * prog
-                    cf = pc + (col - pc) * prog
-                else:
-                    rf, cf = float(r), float(col)  # wrap/телепорт - без lerp
-            else:
-                rf, cf = float(r), float(col)
             pad = 2 if i == 0 else 3
-            q = 20.0 if i < 30 else 5.0
-            qr = round(rf * q) / q
-            qc = round(cf * q) / q
-            key = (qr, qc, pad)
+            key = (r, col, pad)
             if cells[i] != key:
                 pts = pts_cache.get(key)
                 if pts is None:
-                    x1, y1 = qc * CELL + pad, qr * CELL + pad
-                    x2, y2 = (qc + 1) * CELL - pad, (qr + 1) * CELL - pad
+                    x1, y1 = col * CELL + pad, r * CELL + pad
+                    x2, y2 = (col + 1) * CELL - pad, (r + 1) * CELL - pad
                     pts = round_pts(x1, y1, x2, y2, 7 if i == 0 else 5)
                     if len(pts_cache) > 8192:
                         pts_cache.clear()
